@@ -46,6 +46,8 @@ docker logs gluetun | grep -i "port forwarded"          # forwarded port
    - Options → Downloads: default save path `/volume2/downloads`.
    - Options → Advanced → Network interface: `tun0` (second kill-switch layer).
 2. **Prowlarr** (`:9696`): add indexers (e.g. YTS, 1337x, Torrent9…).
+   - Cloudflare-protected sites (1337x…): Settings → Indexers → **+** → FlareSolverr,
+     tag `flaresolverr`, host `http://localhost:8191/`. Then give the indexer the same tag.
    Settings → Apps → add Radarr: Prowlarr server `http://localhost:9696`,
    Radarr server `http://172.30.0.10:7878`, API key from Radarr → Settings → General.
 3. **Radarr** (`:7878`):

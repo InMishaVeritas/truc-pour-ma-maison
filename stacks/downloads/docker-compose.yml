@@ -86,6 +86,20 @@ services:
       - PGID=${PGID}
       - TZ=${TZ}
 
+  flaresolverr:
+    # Headless Chromium that solves Cloudflare challenges for Prowlarr
+    # (1337x & co). Same VPN namespace → Prowlarr reaches it at localhost:8191.
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: flaresolverr
+    restart: unless-stopped
+    network_mode: "service:gluetun"
+    depends_on:
+      gluetun:
+        condition: service_healthy
+    environment:
+      - TZ=${TZ}
+      - LOG_LEVEL=info
+
   radarr:
     image: lscr.io/linuxserver/radarr:latest
     container_name: radarr
