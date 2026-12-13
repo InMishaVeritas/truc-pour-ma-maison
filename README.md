@@ -25,6 +25,7 @@ Conf de mon nas maison
 | `NAS_SSH_PRIVATE_KEY` | tout les workflows      | SSH private key to scp files to the NAS |
 | `PORTAINER_TOKEN` | tout les workflows      | Portainer access token for `ci-bot` user |
 | `ADGUARD_ADMIN_PASSWORD_HASH` | adguard            | bcrypt hash of AdGuard admin password |
+| `PROTON_WIREGUARD_PRIVATE_KEY` | downloads | WireGuard private key of a ProtonVPN config (P2P + NAT-PMP) |
 
 ## Required GitHub Variables (non-secret)
 

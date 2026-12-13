@@ -1,0 +1,8 @@
+# Read by ansible/deploy-stack.yml
+stack_dirs:
+  - { path: /volume2/downloads, owner: "1000", group: "10" }
+  - { path: /volume2/downloads/movies, owner: "1000", group: "10" }
+  - { path: /volume2/docker/gluetun }
+  - { path: /volume2/docker/qbittorrent, owner: "1000", group: "10" }
+  - { path: /volume2/docker/prowlarr, owner: "1000", group: "10" }
+  - { path: /volume2/docker/radarr, owner: "1000", group: "10" }

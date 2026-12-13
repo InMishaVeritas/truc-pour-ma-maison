@@ -1,0 +1,112 @@
+---
+# Download stack: everything that talks to torrent peers / indexers goes
+# through ProtonVPN (gluetun). If the VPN drops, gluetun's kill-switch
+# firewall blocks all traffic — nothing leaks out over the Bbox IP.
+#
+#   Radarr      :7878  → the UI: search a movie, click add, it lands in Plex
+#   Prowlarr    :9696  → indexer manager (torrent sites), feeds Radarr
+#   qBittorrent :8080  → downloader
+#
+# Radarr and qBittorrent both see /volume2 at the same path so completed
+# downloads are *hardlinked* into /volume2/mouvies (instant, zero extra space,
+# keeps seeding). This only works because both folders are on /volume2.
+
+services:
+  gluetun:
+    image: qmcgaw/gluetun:v3
+    container_name: gluetun
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    networks:
+      arr:
+        ipv4_address: 172.30.0.2
+    ports:
+      - "8080:8080"   # qBittorrent web UI
+      - "9696:9696"   # Prowlarr
+    volumes:
+      - ${DATA_ROOT}/gluetun:/gluetun
+    environment:
+      - TZ=${TZ}
+      - VPN_SERVICE_PROVIDER=protonvpn
+      - VPN_TYPE=wireguard
+      - WIREGUARD_PRIVATE_KEY=${PROTON_WIREGUARD_PRIVATE_KEY}
+      - SERVER_COUNTRIES=${PROTON_SERVER_COUNTRIES}
+      # Proton port forwarding (NAT-PMP) — needed to be connectable / get speed.
+      - VPN_PORT_FORWARDING=on
+      - PORT_FORWARD_ONLY=on   # only pick P2P servers that support it
+      # Push the forwarded port into qBittorrent each time it changes.
+      # Requires qBittorrent: "Bypass authentication for clients on localhost".
+      - >-
+        VPN_PORT_FORWARDING_UP_COMMAND=/bin/sh -c 'wget -O- --retry-connrefused
+        --post-data "json={\"listen_port\":{{PORTS}},\"random_port\":false,\"upnp\":false}"
+        http://127.0.0.1:8080/api/v2/app/setPreferences 2>&1'
+      # Let VPN'd containers still reach Radarr (docker net) and the LAN.
+      - FIREWALL_OUTBOUND_SUBNETS=172.30.0.0/24,192.168.1.0/24
+    healthcheck:
+      test: ["CMD", "/gluetun-entrypoint", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    restart: unless-stopped
+    network_mode: "service:gluetun"   # no network at all except through the VPN
+    depends_on:
+      gluetun:
+        condition: service_healthy
+    volumes:
+      - ${DATA_ROOT}/qbittorrent:/config
+      - /volume2:/volume2
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+      - WEBUI_PORT=8080
+      - TORRENTING_PORT=6881   # overwritten at runtime by gluetun's forwarded port
+
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: prowlarr
+    restart: unless-stopped
+    # Behind the VPN too: French ISPs DNS-block many indexer sites.
+    network_mode: "service:gluetun"
+    depends_on:
+      gluetun:
+        condition: service_healthy
+    volumes:
+      - ${DATA_ROOT}/prowlarr:/config
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+
+  radarr:
+    image: lscr.io/linuxserver/radarr:latest
+    container_name: radarr
+    restart: unless-stopped
+    # Not behind the VPN: only talks to TMDB metadata, qBittorrent and Plex.
+    networks:
+      arr:
+        ipv4_address: 172.30.0.10
+    ports:
+      - "7878:7878"
+    volumes:
+      - ${DATA_ROOT}/radarr:/config
+      - /volume2:/volume2
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+
+networks:
+  arr:
+    name: arr
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

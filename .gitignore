@@ -2,3 +2,5 @@
 .DS_Store
 stacks/**/conf
 stacks/**/*.rendered.yaml
+.env
+**/.env

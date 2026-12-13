@@ -1,0 +1,89 @@
+---
+# Generic stack deployer: copies stacks/<stack>/docker-compose.yml + a .env
+# (built by CI from GitHub secrets) to the NAS and runs `docker compose up`.
+#
+#   ansible-playbook -i ansible/inventory.ini ansible/deploy-stack.yml \
+#     -e stack=downloads -e env_file=/path/to/downloads.env
+#
+# Per-stack extras (folders to create, ...) live in stacks/<stack>/deploy.yml.
+- name: Deploy a docker compose stack
+  hosts: nas
+  become: true
+  vars:
+    stacks_root: /volume2/docker/stacks
+    stack_path: "{{ stacks_root }}/{{ stack }}"
+    stack_dirs: []
+  pre_tasks:
+    - name: Check required vars
+      ansible.builtin.assert:
+        that:
+          - stack is defined
+          - env_file is defined
+        fail_msg: "pass -e stack=<name> -e env_file=<path>"
+
+    - name: Load per-stack settings
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../stacks/{{ stack }}/deploy.yml"
+      failed_when: false
+
+  tasks:
+    - name: Create stack folder
+      ansible.builtin.file:
+        path: "{{ stack_path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Create data folders
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner | default(omit) }}"
+        group: "{{ item.group | default(omit) }}"
+        mode: "{{ item.mode | default('0775') }}"
+      loop: "{{ stack_dirs }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Copy compose file
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/{{ stack }}/docker-compose.yml"
+        dest: "{{ stack_path }}/docker-compose.yml"
+        mode: "0644"
+
+    - name: Copy .env (secrets)
+      ansible.builtin.copy:
+        src: "{{ env_file }}"
+        dest: "{{ stack_path }}/.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Run docker compose (skipped in --check)
+      when: not ansible_check_mode
+      block:
+        - name: Pull images
+          ansible.builtin.command:
+            cmd: docker compose -p {{ stack }} pull --quiet
+            chdir: "{{ stack_path }}"
+          changed_when: false
+
+        - name: docker compose up (waits for healthchecks)
+          ansible.builtin.command:
+            cmd: docker compose -p {{ stack }} up -d --remove-orphans --wait --wait-timeout 180
+            chdir: "{{ stack_path }}"
+          register: up
+          changed_when: "'Started' in up.stderr or 'Recreated' in up.stderr or 'Created' in up.stderr"
+
+        - name: Stack status
+          ansible.builtin.command:
+            cmd: docker compose -p {{ stack }} ps --format "table {{ '{{' }}.Name{{ '}}' }}\t{{ '{{' }}.Status{{ '}}' }}"
+            chdir: "{{ stack_path }}"
+          register: ps
+          changed_when: false
+
+        - name: Show status
+          ansible.builtin.debug:
+            msg: "{{ ps.stdout_lines }}"
