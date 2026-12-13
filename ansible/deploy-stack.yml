@@ -69,6 +69,10 @@
             cmd: docker compose -p {{ stack }} pull --quiet
             chdir: "{{ stack_path }}"
           changed_when: false
+          register: pull
+          retries: 3        # registries (lscr.io…) time out now and then
+          delay: 15
+          until: pull.rc == 0
 
         - name: docker compose up (waits for healthchecks)
           ansible.builtin.command:
