@@ -39,6 +39,28 @@ docker exec qbittorrent curl -s https://ipinfo.io      # same Proton IP
 docker logs gluetun | grep -i "port forwarded"          # forwarded port
 ```
 
+## App settings as code
+`arr-config.yml` holds the settings of qBittorrent, Radarr and Prowlarr (save paths,
+VPN interface binding, root folder, download client, Plex link, indexers,
+FlareSolverr, Prowlarr→Radarr sync). Every deploy applies it:
+- qBittorrent: keys edited in `qBittorrent.conf` (container stopped/started only if something differs);
+- Radarr/Prowlarr: `ansible/files/arr_sync.py` reconciles through their APIs.
+
+Only listed settings are managed; things done in the UIs are kept. Nothing is deleted.
+API keys and the Plex token are read on the NAS at deploy time (no GitHub secret).
+**Add an indexer** = add it under `prowlarr.indexers` and push.
+
+Dry run from the LAN (shows what would change, applies nothing):
+```bash
+ansible-playbook -i ansible/inventory.ini ansible/deploy-stack.yml --check \
+  -e ansible_host=192.168.1.12 -e stack=downloads -e env_file=/dev/null
+```
+
+## Still manual (once)
+- qBittorrent: your own Web UI password.
+- Radarr/Prowlarr: the login created at first launch.
+- Radarr: Plex sign-in (*Authenticate with Plex.tv*) — after that the token is managed.
+
 ## First-time setup (once)
 1. **qBittorrent** (`:8080`): temp password is in `docker logs qbittorrent`.
    - Options → Web UI: set a real password, tick *Bypass authentication for clients on localhost*

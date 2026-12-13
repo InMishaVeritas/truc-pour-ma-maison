@@ -1,0 +1,95 @@
+# Desired settings for the downloads stack, applied by CI on every deploy
+# (ansible: stacks/downloads/post-deploy.yml → ansible/files/arr_sync.py).
+#
+# Only what is listed here is managed: anything else you set in the UIs is
+# kept. Objects are matched by name and never deleted (remove them in the UI).
+# Field names = the API names (Settings → … → open item, or /api/v3/<x>/schema).
+
+# Read on the NAS at deploy time — never stored in git or GitHub.
+secrets:
+  RADARR_API_KEY:   { file: /volume2/docker/radarr/config.xml,   regex: "<ApiKey>([^<]+)</ApiKey>" }
+  PROWLARR_API_KEY: { file: /volume2/docker/prowlarr/config.xml, regex: "<ApiKey>([^<]+)</ApiKey>" }
+  PLEX_TOKEN:
+    file: "/volume2/docker/plexhw/Library/Application Support/Plex Media Server/Preferences.xml"
+    regex: 'PlexOnlineToken="([^"]+)"'
+
+# qBittorrent.conf keys ([section] → key: value). Applied with qBittorrent stopped.
+qbittorrent:
+  BitTorrent:
+    Session\DefaultSavePath: /volume2/downloads/
+    Session\TempPath: /volume2/downloads/incomplete/
+    Session\Interface: tun0          # only ever use the VPN tunnel
+    Session\InterfaceName: tun0
+  WebUI:
+    LocalHostAuth: "false"           # gluetun pushes the forwarded port via localhost
+    AuthSubnetWhitelistEnabled: "true"
+    AuthSubnetWhitelist: 172.30.0.10/32   # Radarr, no password needed
+
+radarr:
+  url: http://localhost:7878
+  root_folders:
+    - /volume2/mouvies
+  media_management:
+    copyUsingHardlinks: true
+    importExtraFiles: true
+    extraFileExtensions: srt,sub,idx
+  naming:
+    renameMovies: true
+    standardMovieFormat: "{Movie Title} ({Release Year}) {Quality Full}"
+    movieFolderFormat: "{Movie Title} ({Release Year})"
+  download_clients:
+    - name: qBittorrent
+      implementation: QBittorrent
+      enable: true
+      fields:
+        host: 172.30.0.2
+        port: 8080
+        movieCategory: radarr
+  notifications:
+    - name: Plex Media Server
+      implementation: PlexServer
+      onDownload: true
+      onUpgrade: true
+      onRename: true
+      onMovieDelete: true
+      onMovieFileDelete: true
+      onMovieFileDeleteForUpgrade: true
+      fields:
+        host: 192.168.1.12
+        port: 32400
+        updateLibrary: true
+        authToken: $PLEX_TOKEN
+
+prowlarr:
+  url: http://localhost:9696
+  proxies:
+    - name: FlareSolverr
+      implementation: FlareSolverr
+      tags: [flaresolverr]
+      fields:
+        host: http://localhost:8191/
+        requestTimeout: 60
+  indexers:
+    # Add a site: name + definitionName (as in Prowlarr's "Add Indexer" list).
+    # Cloudflare-protected ones need the flaresolverr tag.
+    - name: 1337x
+      definitionName: 1337x
+      implementation: Cardigann
+      enable: true
+      appProfileId: 1
+      priority: 25
+      tags: [flaresolverr]
+    - name: Knaben
+      definitionName: Knaben
+      implementation: Knaben
+      enable: true
+      appProfileId: 1
+      priority: 25
+  applications:
+    - name: Radarr
+      implementation: Radarr
+      syncLevel: fullSync
+      fields:
+        prowlarrUrl: http://172.30.0.2:9696
+        baseUrl: http://172.30.0.10:7878
+        apiKey: $RADARR_API_KEY

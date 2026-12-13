@@ -1,0 +1,76 @@
+---
+# Included by ansible/deploy-stack.yml after `docker compose up` (runs as root on the NAS).
+- name: Load app settings
+  ansible.builtin.set_fact:
+    arr_config: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../stacks/downloads/arr-config.yml') | from_yaml }}"
+    qbit_conf: /volume2/docker/qbittorrent/qBittorrent/qBittorrent.conf
+
+- name: Build qBittorrent key list
+  ansible.builtin.set_fact:
+    qbit_settings: >-
+      {%- set out = [] -%}
+      {%- for section, keys in arr_config.qbittorrent.items() -%}
+      {%- for k, v in keys.items() -%}
+      {%- set _ = out.append({'section': section, 'option': k, 'value': v | string}) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+
+# qBittorrent rewrites its .conf on shutdown, so: detect drift, stop, edit, start.
+- name: qBittorrent settings — detect drift
+  community.general.ini_file:
+    path: "{{ qbit_conf }}"
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    no_extra_spaces: true
+  check_mode: true
+  loop: "{{ qbit_settings }}"
+  loop_control: { label: "[{{ item.section }}] {{ item.option }}={{ item.value }}" }
+  register: qbit_drift
+
+- name: qBittorrent settings — apply (container stopped)
+  when: qbit_drift is changed and not ansible_check_mode
+  block:
+    - name: Stop qBittorrent
+      ansible.builtin.command:
+        cmd: docker compose -p downloads stop qbittorrent
+        chdir: "{{ stack_path }}"
+
+    - name: Write settings
+      community.general.ini_file:
+        path: "{{ qbit_conf }}"
+        section: "{{ item.section }}"
+        option: "{{ item.option }}"
+        value: "{{ item.value }}"
+        no_extra_spaces: true
+      loop: "{{ qbit_settings }}"
+      loop_control: { label: "[{{ item.section }}] {{ item.option }}={{ item.value }}" }
+
+  always:
+    - name: Start qBittorrent
+      ansible.builtin.command:
+        cmd: docker compose -p downloads start qbittorrent
+        chdir: "{{ stack_path }}"
+
+- name: Copy arr sync script and spec
+  ansible.builtin.copy:
+    dest: "{{ stack_path }}/{{ item.dest }}"
+    content: "{{ item.content }}"
+    mode: "0600"
+  check_mode: false   # needed so a --check run can do the --dry-run sync
+  loop:
+    - { dest: arr_sync.py, content: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/files/arr_sync.py') }}\n" }
+    - { dest: arr-config.json, content: "{{ arr_config | to_nice_json }}\n" }
+  loop_control: { label: "{{ item.dest }}" }
+
+- name: Sync Radarr / Prowlarr settings
+  ansible.builtin.command:
+    cmd: python3 {{ stack_path }}/arr_sync.py {{ stack_path }}/arr-config.json {{ '--dry-run' if ansible_check_mode else '' }}
+  check_mode: false
+  register: arr_sync
+  changed_when: "'CHANGES=0' not in arr_sync.stdout"
+
+- name: Sync report
+  ansible.builtin.debug:
+    msg: "{{ arr_sync.stdout_lines }}"

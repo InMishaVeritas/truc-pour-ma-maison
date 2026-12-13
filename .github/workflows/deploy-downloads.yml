@@ -6,6 +6,7 @@ on:
     paths:
       - stacks/downloads/**
       - ansible/deploy-stack.yml
+      - ansible/files/arr_sync.py
       - .github/workflows/deploy-downloads.yml
   workflow_dispatch:
 

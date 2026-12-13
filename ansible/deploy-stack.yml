@@ -87,3 +87,8 @@
         - name: Show status
           ansible.builtin.debug:
             msg: "{{ ps.stdout_lines }}"
+
+    # Per-stack app configuration (settings inside the apps), if any.
+    - name: Post-deploy configuration
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../stacks/{{ stack }}/post-deploy.yml"
+      when: (playbook_dir ~ '/../stacks/' ~ stack ~ '/post-deploy.yml') is file
