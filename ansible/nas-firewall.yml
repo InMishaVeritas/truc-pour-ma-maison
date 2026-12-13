@@ -1,0 +1,70 @@
+---
+# Keep SSH open to Tailscale (100.64.0.0/10) on the UGREEN NAS.
+#
+# UGOS (ctl_serv) rebuilds the UG_SSH_INPUT chain at boot and whenever the
+# SSH/firewall settings change in the UI, allowing only LAN ranges — which
+# locks out CI (it comes in over Tailscale). A systemd timer re-checks every
+# minute and re-inserts the rule if it is missing.
+#
+# Chicken-and-egg: if the rule is gone, CI can't reach the NAS, so run this
+# one from the LAN:
+#   ansible-playbook -i ansible/inventory.ini ansible/nas-firewall.yml -e ansible_host=192.168.1.12
+- name: Allow SSH from Tailscale through the UGREEN firewall
+  hosts: nas
+  become: true
+  tasks:
+    - name: Install rule script
+      ansible.builtin.copy:
+        dest: /usr/local/sbin/tailscale-ssh-allow.sh
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          # Managed by ansible/nas-firewall.yml — do not edit on the NAS.
+          CHAIN=UG_SSH_INPUT
+          RULE="-s 100.64.0.0/10 -p tcp --dport 22 -j ACCEPT"
+          # Chain not built yet (early boot): next timer tick will retry.
+          iptables -n -L "$CHAIN" >/dev/null 2>&1 || exit 0
+          if ! iptables -C "$CHAIN" $RULE 2>/dev/null; then
+            iptables -I "$CHAIN" 1 $RULE && echo "re-inserted Tailscale SSH rule in $CHAIN"
+          fi
+
+    - name: Install service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/tailscale-ssh-allow.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Allow SSH from Tailscale through the UGOS firewall
+          After=network-online.target
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/sbin/tailscale-ssh-allow.sh
+
+    - name: Install timer
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/tailscale-ssh-allow.timer
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Re-check Tailscale SSH firewall rule every minute
+
+          [Timer]
+          OnBootSec=30s
+          OnUnitActiveSec=1min
+          AccuracySec=10s
+
+          [Install]
+          WantedBy=timers.target
+
+    - name: Enable and start timer
+      ansible.builtin.systemd_service:
+        name: tailscale-ssh-allow.timer
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Apply the rule right now
+      ansible.builtin.command: /usr/local/sbin/tailscale-ssh-allow.sh
+      register: apply
+      changed_when: apply.stdout | length > 0

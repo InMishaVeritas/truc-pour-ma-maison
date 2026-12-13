@@ -40,7 +40,15 @@ Conf de mon nas maison
 
 ???
 
-iptables -I UG_SSH_INPUT 1 -s 100.64.0.0/10 -p tcp --dport 22 -j ACCEPT
+### La CI n'arrive plus en SSH sur le NAS (timeout sur le port 22)
+UGOS reconstruit la chaîne `UG_SSH_INPUT` (au boot / quand on touche aux réglages SSH)
+en n'autorisant que le LAN, donc Tailscale (`100.64.0.0/10`) est bloqué.
+Un timer systemd (`tailscale-ssh-allow.timer`) remet la règle chaque minute.
+Installé par `ansible/nas-firewall.yml`, à lancer depuis le LAN :
+
+    ansible-playbook -i ansible/inventory.ini ansible/nas-firewall.yml -e ansible_host=192.168.1.12
+
+Vérifier : `sudo iptables -S UG_SSH_INPUT` et `journalctl -u tailscale-ssh-allow`.
 
 
 ##
