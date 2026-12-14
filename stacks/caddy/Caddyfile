@@ -1,25 +1,27 @@
 # Noms locaux → services du NAS.
 # AdGuard répond 192.168.1.12 pour *.maison.lan (réécriture DNS), Caddy écoute
-# sur :80 et envoie chaque nom vers le bon port.
+# sur :8888 (le :80 est pris par le nginx d'UGOS) et envoie chaque nom vers le
+# bon port. Adresse : http://plex.maison.lan:8888
 #
 # Ajouter un service : un bloc de plus ici, puis push sur main.
 # Tout est en http:// (réseau local) : pas de certificat demandé.
 {
 	admin off
 	auto_https off
+	http_port 8888
 }
 
 http://maison.lan {
 	respond <<HTML
 		<!doctype html><meta charset="utf-8"><title>maison.lan</title>
 		<ul>
-		<li><a href="http://plex.maison.lan">plex</a>
-		<li><a href="http://photos.maison.lan">photos (immich)</a>
-		<li><a href="http://films.maison.lan">films (radarr)</a>
-		<li><a href="http://qbit.maison.lan">qbit</a>
-		<li><a href="http://prowlarr.maison.lan">prowlarr</a>
-		<li><a href="http://portainer.maison.lan">portainer</a>
-		<li><a href="http://adguard.maison.lan">adguard</a>
+		<li><a href="http://plex.maison.lan:8888">plex</a>
+		<li><a href="http://photos.maison.lan:8888">photos (immich)</a>
+		<li><a href="http://films.maison.lan:8888">films (radarr)</a>
+		<li><a href="http://qbit.maison.lan:8888">qbit</a>
+		<li><a href="http://prowlarr.maison.lan:8888">prowlarr</a>
+		<li><a href="http://portainer.maison.lan:8888">portainer</a>
+		<li><a href="http://adguard.maison.lan:8888">adguard</a>
 		</ul>
 		HTML 200
 	header Content-Type "text/html; charset=utf-8"

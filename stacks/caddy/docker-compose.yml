@@ -1,5 +1,6 @@
 ---
-# Reverse proxy : http://<service>.maison.lan → bon port sur le NAS.
+# Reverse proxy : http://<service>.maison.lan:8888 → bon port sur le NAS.
+# (:8888 car le :80 du NAS est pris par le nginx d'UGOS)
 # Les noms sont résolus par AdGuard (réécriture *.maison.lan → 192.168.1.12),
 # voir stacks/caddy/Caddyfile pour la liste.
 services:
@@ -13,7 +14,7 @@ services:
       - ${DATA_ROOT}/caddy/data:/data
       - ${DATA_ROOT}/caddy/config:/config
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "--header", "Host: maison.lan", "http://127.0.0.1/"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "--header", "Host: maison.lan", "http://127.0.0.1:8888/"]
       interval: 30s
       timeout: 5s
       retries: 3

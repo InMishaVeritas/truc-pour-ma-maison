@@ -9,7 +9,7 @@ Conf de mon nas maison
 5. DHCP on adguard du à la box Bouygues : 
 6. Ip fixe du nas 192.168.1.12
 7. tailscale 
-8. Caddy + réécriture AdGuard `*.maison.lan` : `http://plex.maison.lan` au lieu de `192.168.1.12:32400` (liste dans `stacks/caddy/Caddyfile`, page d'accueil sur `http://maison.lan`)
+8. Caddy + réécriture AdGuard `*.maison.lan` : `http://plex.maison.lan:8888` au lieu de `192.168.1.12:32400` (liste dans `stacks/caddy/Caddyfile`, page d'accueil sur `http://maison.lan:8888`). Port 8888 car le 80 est pris par le nginx d'UGOS
 
 ## Comment on déploie:
 1. push sur main
