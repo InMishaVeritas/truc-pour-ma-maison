@@ -5,7 +5,10 @@
 #   ansible-playbook -i ansible/inventory.ini ansible/deploy-stack.yml \
 #     -e stack=downloads -e env_file=/path/to/downloads.env
 #
-# Per-stack extras (folders to create, ...) live in stacks/<stack>/deploy.yml.
+# Per-stack extras live in stacks/<stack>/deploy.yml:
+#   stack_dirs:  folders to create on the NAS
+#   stack_files: extra files next to the compose file (e.g. a Caddyfile);
+#                the stack is restarted when one of them changes.
 - name: Deploy a docker compose stack
   hosts: nas
   become: true
@@ -13,6 +16,7 @@
     stacks_root: /volume2/docker/stacks
     stack_path: "{{ stacks_root }}/{{ stack }}"
     stack_dirs: []
+    stack_files: []
   pre_tasks:
     - name: Check required vars
       ansible.builtin.assert:
@@ -52,6 +56,14 @@
         dest: "{{ stack_path }}/docker-compose.yml"
         mode: "0644"
 
+    - name: Copy extra stack files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/{{ stack }}/{{ item }}"
+        dest: "{{ stack_path }}/{{ item }}"
+        mode: "0644"
+      loop: "{{ stack_files }}"
+      register: extra_files
+
     - name: Copy .env (secrets)
       ansible.builtin.copy:
         src: "{{ env_file }}"
@@ -80,6 +92,14 @@
             chdir: "{{ stack_path }}"
           register: up
           changed_when: "'Started' in up.stderr or 'Recreated' in up.stderr or 'Created' in up.stderr"
+
+        # A bind-mounted config file changing doesn't make compose recreate
+        # anything, so restart to pick it up.
+        - name: Restart stack if an extra file changed
+          ansible.builtin.command:
+            cmd: docker compose -p {{ stack }} restart
+            chdir: "{{ stack_path }}"
+          when: extra_files is changed
 
         - name: Stack status
           ansible.builtin.command:

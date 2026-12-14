@@ -1,0 +1,6 @@
+# Read by ansible/deploy-stack.yml
+stack_dirs:
+  - { path: /volume2/docker/caddy/data }
+  - { path: /volume2/docker/caddy/config }
+stack_files:
+  - Caddyfile

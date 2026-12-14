@@ -1,0 +1,67 @@
+name: deploy-caddy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - stacks/caddy/**
+      - ansible/deploy-stack.yml
+      - .github/workflows/deploy-caddy.yml
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-nas-caddy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      NAS_HOST: ${{ vars.NAS_SSH_USER }}@${{ vars.NAS_TAILSCALE_HOSTNAME }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Caddyfile
+        run: |
+          docker run --rm -v "$PWD/stacks/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Install Ansible
+        run: python -m pip install ansible
+
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          version: latest
+          use-cache: 'true'
+
+      - name: Setup SSH key
+        env:
+          SSH_KEY: ${{ secrets.NAS_SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/livreur_id_ed25519
+          chmod 600 ~/.ssh/livreur_id_ed25519
+
+      - name: Build .env
+        run: |
+          cat > "$RUNNER_TEMP/caddy.env" <<ENV
+          DATA_ROOT=/volume2/docker
+          ENV
+
+      - name: Deploy stack
+        run: |
+          ANSIBLE_HOST_KEY_CHECKING=False \
+          ansible-playbook -i ansible/inventory.ini ansible/deploy-stack.yml \
+            -e stack=caddy -e env_file="$RUNNER_TEMP/caddy.env"
+
+      - name: Cleanup
+        if: always()
+        run: rm -f "$RUNNER_TEMP/caddy.env" ~/.ssh/livreur_id_ed25519

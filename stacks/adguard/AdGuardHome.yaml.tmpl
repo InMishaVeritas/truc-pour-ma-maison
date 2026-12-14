@@ -148,7 +148,12 @@ filtering:
   blocking_mode: default
   parental_block_host: family-block.dns.adguard.com
   safebrowsing_block_host: standard-block.dns.adguard.com
-  rewrites: []
+  # Noms locaux servis par Caddy (stacks/caddy) sur le NAS.
+  rewrites:
+    - domain: maison.lan
+      answer: 192.168.1.12
+    - domain: '*.maison.lan'
+      answer: 192.168.1.12
   safebrowsing_cache_size: 1048576
   safesearch_cache_size: 1048576
   parental_cache_size: 1048576
