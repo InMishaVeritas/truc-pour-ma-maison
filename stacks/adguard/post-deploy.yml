@@ -1,0 +1,92 @@
+---
+# Included by ansible/deploy-stack.yml after `docker compose up` (runs as root on the NAS).
+#
+# AdGuardHome.yaml is the source of truth for the whole config, except:
+#   - users[].password comes from the ADGUARD_ADMIN_PASSWORD_HASH env var (GitHub secret);
+#   - clients.persistent (named devices) is kept from the live file: it is
+#     edited in the UI and stays out of this public repo.
+# AdGuard rewrites its config on shutdown, so: compare, stop, write, start.
+- name: AdGuard — paths
+  ansible.builtin.set_fact:
+    adguard_conf: /volume2/docker/adguard/conf/AdGuardHome.yaml
+    adguard_hash: "{{ lookup('ansible.builtin.env', 'ADGUARD_ADMIN_PASSWORD_HASH') }}"
+
+- name: AdGuard — password hash is set
+  ansible.builtin.assert:
+    that: adguard_hash is match('^\$2[aby]\$')
+    fail_msg: ADGUARD_ADMIN_PASSWORD_HASH is missing or not a bcrypt hash
+  no_log: true
+
+- name: AdGuard — read live config
+  ansible.builtin.slurp:
+    src: "{{ adguard_conf }}"
+  register: adguard_live_raw
+  failed_when: false
+
+- name: AdGuard — build desired config
+  ansible.builtin.set_fact:
+    adguard_live: "{{ (adguard_live_raw.content | default('') | b64decode | from_yaml) or {} }}"
+    adguard_desired: >-
+      {{ lookup('ansible.builtin.file', playbook_dir ~ '/../stacks/adguard/AdGuardHome.yaml.tmpl')
+         | replace('${ADGUARD_ADMIN_PASSWORD_HASH}', adguard_hash)
+         | from_yaml }}
+  no_log: true
+
+- name: AdGuard — keep named devices from the live config
+  ansible.builtin.set_fact:
+    adguard_desired: >-
+      {{ adguard_desired | combine({'clients': adguard_desired.clients | combine(
+           {'persistent': adguard_live.clients.persistent | default([])})}) }}
+  no_log: true
+
+- name: AdGuard — list changed sections
+  ansible.builtin.set_fact:
+    adguard_changed: >-
+      {%- set out = [] -%}
+      {%- for k, v in adguard_desired.items() -%}
+      {%- if adguard_live.get(k) != v -%}{%- set _ = out.append(k) -%}{%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+  no_log: true
+
+- name: AdGuard — changed sections
+  ansible.builtin.debug:
+    msg: "{{ adguard_changed | ternary(adguard_changed | join(', '), 'none') }}"
+
+- name: AdGuard — apply config (container stopped)
+  when: adguard_changed | length > 0 and not ansible_check_mode
+  block:
+    - name: Stop AdGuard
+      ansible.builtin.command:
+        cmd: docker compose -p adguard stop adguardhome
+        chdir: "{{ stack_path }}"
+
+    - name: Write AdGuardHome.yaml
+      ansible.builtin.copy:
+        content: "{{ adguard_desired | to_nice_yaml(indent=2, width=4096, sort_keys=false) }}"
+        dest: "{{ adguard_conf }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+  always:
+    - name: Start AdGuard
+      ansible.builtin.command:
+        cmd: docker compose -p adguard start adguardhome
+        chdir: "{{ stack_path }}"
+
+- name: AdGuard — check DNS answers
+  when: not ansible_check_mode
+  ansible.builtin.command:
+    cmd: nslookup {{ item.name }} 192.168.1.12
+  loop:
+    - { name: maison.lan, expect: 192.168.1.12 }
+    - { name: plex.maison.lan, expect: 192.168.1.12 }
+    - { name: example.com, expect: "Address" }
+  loop_control: { label: "{{ item.name }}" }
+  register: adguard_dns
+  changed_when: false
+  retries: 10
+  delay: 3
+  until: adguard_dns.rc == 0 and (adguard_dns.stdout.split('Name:') | last) is search(item.expect)

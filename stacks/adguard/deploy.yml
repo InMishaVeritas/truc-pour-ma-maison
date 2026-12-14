@@ -1,0 +1,4 @@
+# Read by ansible/deploy-stack.yml
+stack_dirs:
+  - { path: /volume2/docker/adguard/conf }
+  - { path: /volume2/docker/adguard/work }

@@ -111,10 +111,11 @@ filters:
     id: 3
 whitelist_filters: []
 user_rules: []
+# DHCP stays with the Bouygues box: turning this on with the box's DHCP
+# still active puts two DHCP servers on the LAN.
 dhcp:
-  enabled: true
-  interfaces:
-    - eth0
+  enabled: false
+  interface_name: eth0
   local_domain_name: lan
   dhcpv4:
     gateway_ip: 192.168.1.254
@@ -141,6 +142,7 @@ filtering:
     enabled: false
     bing: true
     duckduckgo: true
+    ecosia: true
     google: true
     pixabay: true
     yandex: true
@@ -154,6 +156,8 @@ filtering:
       answer: 192.168.1.12
     - domain: '*.maison.lan'
       answer: 192.168.1.12
+  safe_fs_patterns:
+    - /opt/adguardhome/work/data/userfilters/*
   safebrowsing_cache_size: 1048576
   safesearch_cache_size: 1048576
   parental_cache_size: 1048576
@@ -171,6 +175,8 @@ clients:
     rdns: true
     dhcp: false
     hosts: true
+  # Named devices are managed in the AdGuard UI and kept across deploys
+  # (stacks/adguard/post-deploy.yml): this repo is public.
   persistent: []
 log:
   enabled: true
@@ -185,4 +191,4 @@ os:
   group: ""
   user: ""
   rlimit_nofile: 0
-schema_version: 28
+schema_version: 29
