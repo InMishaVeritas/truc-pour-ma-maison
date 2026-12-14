@@ -79,7 +79,7 @@
 - name: AdGuard — check DNS answers
   when: not ansible_check_mode
   ansible.builtin.command:
-    cmd: nslookup {{ item.name }} 192.168.1.12
+    cmd: nslookup -type=A {{ item.name }} 192.168.1.12
   loop:
     - { name: maison.lan, expect: 192.168.1.12 }
     - { name: plex.maison.lan, expect: 192.168.1.12 }

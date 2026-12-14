@@ -22,9 +22,12 @@ dns:
   ratelimit_subnet_len_ipv6: 56
   ratelimit_whitelist: []
   refuse_any: true
+  # DoH by IP: plain DNS to 1.1.1.1/9.9.9.9 from the NAS is refused or times
+  # out, so bootstrapping dns.cloudflare.com / dns.quad9.net fails and every
+  # forwarded query ends in REFUSED. The IPs carry valid certificates.
   upstream_dns:
-    - https://dns.cloudflare.com/dns-query
-    - https://dns.quad9.net/dns-query
+    - https://1.1.1.1/dns-query
+    - https://9.9.9.9/dns-query
   upstream_dns_file: ""
   bootstrap_dns:
     - 1.1.1.1
